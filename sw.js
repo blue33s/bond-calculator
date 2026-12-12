@@ -17,7 +17,7 @@ self.addEventListener('fetch', (e) => {
   const key = req.mode === 'navigate' ? './' : req;
   e.respondWith(caches.open(CACHE).then(async (c) => {
     const hit = await c.match(key);
-    const net = fetch(req).then(async (res) => {
+    const net = fetch(req.url, { cache: 'no-cache' }).then(async (res) => {
       if (res.ok && !res.redirected) await c.put(key, res.clone());
       return res;
     });
