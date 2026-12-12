@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>채권 수익률 계산기</title>
+<meta name="theme-color" content="#f2f4f6">
+<meta name="color-scheme" content="light only">
+<meta name="claude:search" content="이표채를 매수한 뒤 만기까지 보유할 때의 세전 수익, 세금, 세후 수익과 연 환산 수익률을 계산하는 계산기입니다. 채권마다 탭을 나눠 액면금액, 투자금액, 표면이율, 날짜를 입력하고, 전체 결과 탭에서 여러 채권의 결과를 표로 나란히 봅니다. 밝은 톤의 입력 폼과 결과 카드로 이루어져 있으며 채권 수익률 결과표, 세후 수익률 계산기라고도 부릅니다.">
+<style>
+:root{
+  /* 레이아웃: 상단 탭(전체 결과 + 채권별) 아래에 입력 카드와 결과 카드, 넓은 화면에서는 좌우 2열 */
+  --bg:#f2f4f6; --surface:#ffffff; --ink:#191f28; --muted:#4e5968; --line:#e5e8eb;
+  --accent:#2272eb; --accent-ink:#ffffff; --accent-soft:#e8f3ff; --warn:#d92d3a; --faint:#6b7684;
+  --font:"Toss Product Sans","Pretendard","Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",system-ui,sans-serif;
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 var(--font);-webkit-text-size-adjust:100%}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="채권 계산기">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+</head>
+<style>
+/* 토스풍 한 칼럼 레이아웃 */
+body{letter-spacing:-0.01em}
+.wrap{max-width:440px;margin:0 auto;padding:20px 16px 48px;display:flex;flex-direction:column;gap:16px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+header.top h1{font-size:16px;font-weight:700;margin:6px 4px 0}
+.tabbar{margin:0 -16px}
+.tabs{display:flex;gap:8px;overflow-x:auto;padding:2px 16px 4px;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tab{font:inherit;font-size:13.5px;font-weight:600;flex:none;max-width:210px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:0;border-radius:999px;padding:9px 14px;background:var(--surface);color:var(--muted);cursor:pointer}
+.tab[aria-selected="true"]{background:var(--accent);color:var(--accent-ink)}
+.tab:focus-visible,.cta:focus-visible,.ghost:focus-visible,.lnk:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#bondView,#compareView,#outTop,#outBottom,#cmp{display:flex;flex-direction:column;gap:16px;min-width:0}
+.card{background:var(--surface);border-radius:22px;padding:22px}
+.card h2{font-size:17px;font-weight:700;margin:0 0 18px}
+.hero{padding:10px 4px 4px}
+.hero .hn{font-size:14px;font-weight:500;color:var(--faint);margin-bottom:6px;overflow-wrap:anywhere}
+.hero .ht{font-size:24px;line-height:1.35;font-weight:700;margin:0}
+.hero .big{font-size:42px;line-height:1.2;font-weight:700;color:var(--accent);margin:6px 0 4px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.hero .hs{font-size:14px;color:var(--muted)}
+.stat{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:9px 0}
+.stat .l{font-size:15px;color:var(--muted);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.stat .v{font-size:18px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.stat .s{display:block;font-size:12px;color:var(--faint);font-weight:400}
+.badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;background:var(--accent-soft);color:var(--accent)}
+.divider{height:1px;background:var(--line);margin:8px 0}
+.note{font-size:12.5px;color:var(--faint);line-height:1.55;margin:12px 0 0}
+.fields{display:grid;gap:22px 16px;grid-template-columns:1fr 1fr}
+.field{display:flex;flex-direction:column;gap:2px;min-width:0}
+.field.full{grid-column:1/-1}
+.field label{font-size:12px;font-weight:600;color:var(--faint)}
+.field input,.field select{font:inherit;font-size:17px;font-weight:500;height:42px;padding:0;width:100%;min-width:0;border:0;border-bottom:2px solid var(--line);border-radius:0;background:transparent;color:var(--ink);appearance:none;-webkit-appearance:none}
+.field select{background-image:linear-gradient(45deg,transparent 50%,var(--faint) 50%),linear-gradient(135deg,var(--faint) 50%,transparent 50%);background-position:calc(100% - 9px) 18px,calc(100% - 4px) 18px;background-size:5px 5px;background-repeat:no-repeat;padding-right:18px}
+.field input:focus,.field select:focus{outline:0;border-bottom-color:var(--accent)}
+.field .hint{font-size:11.5px;color:var(--faint);line-height:1.4}
+.actions{margin-top:22px;display:flex;justify-content:flex-end}
+.ghost{font:inherit;font-size:13px;padding:9px 14px;border-radius:12px;border:0;background:var(--bg);color:var(--muted);cursor:pointer}
+.ghost.armed{background:rgba(217,45,58,.12);color:var(--warn);font-weight:600}
+@media (max-width:360px){.fields{grid-template-columns:1fr}}
+.cta{font:inherit;font-size:17px;font-weight:700;width:100%;border:0;border-radius:18px;padding:18px;background:var(--accent);color:var(--accent-ink);cursor:pointer}
+.cta:disabled{opacity:.4;cursor:not-allowed}
+.msg{background:var(--surface);border-radius:22px;padding:22px;color:var(--muted);font-size:14.5px;line-height:1.55}
+.bcard{display:flex;flex-direction:column;gap:14px}
+.bcard .top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.lnk{font:inherit;font-size:17px;font-weight:700;color:var(--ink);background:none;border:0;padding:0;cursor:pointer;text-align:left;overflow-wrap:anywhere}
+.pill{flex:none;padding:3px 9px;border-radius:999px;font-size:11.5px;font-weight:600;background:var(--bg);color:var(--muted)}
+.metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.metric .k{font-size:11.5px;font-weight:500;color:var(--faint);display:flex;align-items:center;gap:3px;flex-wrap:wrap;min-height:20px}
+.metric .k .badge{font-size:10px;padding:1px 6px}
+.metric .v{font-size:17px;font-weight:700;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.metric.best .v{color:var(--accent)}
+.bcard .sub{font-size:12.5px;color:var(--faint);margin:0}
+.list{margin:0;padding-left:18px;font-size:13px;color:var(--muted);line-height:1.6}
+details.foot{font-size:12.5px;color:var(--faint);line-height:1.6;padding:0 4px}
+details.foot summary{cursor:pointer;font-weight:600;color:var(--muted)}
+details.foot ul{margin:8px 0 0;padding-left:18px}
+.sample{text-align:center;font-size:11.5px;color:var(--faint)}
+</style>
+<body>
+<main class="wrap">
+<header class="top"><h1>채권 계산기</h1></header>
+<noscript><div class="msg">이 화면에서는 계산이 작동하지 않아요. 미리보기 화면이라 스크립트가 막힌 것일 수 있어요. 파일을 Safari나 Chrome 같은 브라우저로 열어 주세요.</div></noscript>
+
+<div class="tabbar">
+  <div class="tabs" id="tabs" role="tablist" aria-label="채권 선택"></div>
+</div>
+
+<div id="bondView">
+  <div id="outTop"></div>
+
+  <section class="card" aria-labelledby="in-h">
+    <h2 id="in-h">채권 정보</h2>
+    <div class="fields" id="fields">
+      <div class="field full">
+        <label for="name">채권명</label>
+        <input id="name" type="text" autocomplete="off" placeholder="예: 신한캐피탈507-1">
+        <span class="hint">탭 이름으로 쓰여요. 비워 두면 '새 채권 1'처럼 표시돼요.</span>
+      </div>
+      <div class="field">
+        <label for="face">액면금액 (원)</label>
+        <input id="face" type="text" inputmode="numeric" autocomplete="off">
+        <span class="hint">앱의 매수수량</span>
+      </div>
+      <div class="field">
+        <label for="invest">투자금액 (원)</label>
+        <input id="invest" type="text" inputmode="numeric" autocomplete="off">
+        <span class="hint">앱의 투자원금</span>
+      </div>
+      <div class="field">
+        <label for="rate">표면이율 (%)</label>
+        <input id="rate" type="text" inputmode="decimal" autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="cycle">이자지급주기</label>
+        <select id="cycle">
+          <option value="1">1개월마다</option>
+          <option value="2">2개월마다</option>
+          <option value="3" selected>3개월마다</option>
+          <option value="6">6개월마다</option>
+          <option value="12">1년마다</option>
+        </select>
+      </div>
+      <div class="field full">
+        <label for="base">이자지급일 기준 (발행일)</label>
+        <input id="base" type="date">
+        <span class="hint">이 날짜에서 주기만큼 더해 이자 지급일을 만듭니다.</span>
+      </div>
+      <div class="field">
+        <label for="buy">매수일</label>
+        <input id="buy" type="date">
+      </div>
+      <div class="field">
+        <label for="maturity">만기일</label>
+        <input id="maturity" type="date">
+      </div>
+      <div class="field full">
+        <label for="tax">세율 (%)</label>
+        <input id="tax" type="text" inputmode="decimal" autocomplete="off">
+        <span class="hint">일반과세 15.4%(소득세 14% + 지방소득세 1.4%). 비과세 계좌는 0.</span>
+      </div>
+    </div>
+    <div class="actions"><button type="button" class="ghost" id="del">이 채권 삭제</button></div>
+  </section>
+
+  <div id="outBottom"></div>
+</div>
+
+<section id="compareView" hidden aria-labelledby="cmp-h">
+  <h2 id="cmp-h" class="sr">전체 결과</h2>
+  <div id="cmp"></div>
+</section>
+
+<button type="button" class="cta" id="add">채권 추가하기</button>
+
+<details class="foot">
+  <summary>계산 가정</summary>
+  <ul>
+    <li>이표채를 만기까지 보유하고, 이자는 지급일마다 받는다고 봅니다. 영업일 보정과 중도 매도는 반영하지 않아요.</li>
+    <li>세금은 보유기간 이자에만 계산하고 10원 미만은 버립니다. 개인의 채권 매매차익은 비과세로 봅니다.</li>
+    <li>만기일이 이자지급일과 하루라도 어긋나면 마지막 구간 이자는 일수 ÷ 365로 계산합니다.</li>
+    <li>앱 숫자와 몇 원 차이가 날 수 있고, 만기가 짧을수록 연 환산 수익률은 크게 흔들려 보입니다. 투자 전에 증권사 화면과 함께 확인하세요.</li>
+    <li>입력한 내용은 이 브라우저에만 저장돼요. 다른 기기나 다른 브라우저에는 나타나지 않습니다.</li>
+  </ul>
+</details>
+</main>
+
+<script>
+'use strict';
+/* 채권 수익률 계산 로직 (이표채, 보유기간 이자 과세 기준) */
+const MS = 86400000;
+
+function pad(n) { return String(n).padStart(2, '0'); }
+
+function parseDate(s) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || '');
+  if (!m) return NaN;
+  const y = +m[1], mo = +m[2], d = +m[3];
+  const t = Date.UTC(y, mo - 1, d);
+  const c = new Date(t);
+  if (c.getUTCFullYear() !== y || c.getUTCMonth() !== mo - 1 || c.getUTCDate() !== d) return NaN;
+  return t;
+}
+
+function fmtDate(t) {
+  const d = new Date(t);
+  return d.getUTCFullYear() + '.' + pad(d.getUTCMonth() + 1) + '.' + pad(d.getUTCDate());
+}
+
+function daysBetween(a, b) { return Math.round((b - a) / MS); }
+
+function addMonths(t, n) {
+  const d = new Date(t);
+  const y = d.getUTCFullYear(), m = d.getUTCMonth() + n, day = d.getUTCDate();
+  const ty = y + Math.floor(m / 12), tm = ((m % 12) + 12) % 12;
+  const dim = new Date(Date.UTC(ty, tm + 1, 0)).getUTCDate();
+  return Date.UTC(ty, tm, Math.min(day, dim));
+}
+
+function fl(x) { return Math.floor(x + 1e-9); }
+function floor10(x) { return Math.floor(x / 10 + 1e-9) * 10; }
+
+function calc(inp) {
+  const err = (m) => ({ ok: false, error: m });
+  const face = inp.face, invest = inp.invest, rate = inp.ratePct;
+  const cycle = inp.cycle, taxPct = inp.taxPct;
+  const base = parseDate(inp.base), buy = parseDate(inp.buy), mat = parseDate(inp.maturity);
+
+  if (!(face > 0)) return err('액면금액을 입력해 주세요.');
+  if (!(invest > 0)) return err('투자금액을 입력해 주세요.');
+  if (!(rate >= 0)) return err('표면이율을 입력해 주세요.');
+  if (![1, 2, 3, 6, 12].includes(cycle)) return err('이자지급주기를 선택해 주세요.');
+  if (!(taxPct >= 0 && taxPct < 100)) return err('세율은 0 이상 100 미만으로 입력해 주세요.');
+  if (isNaN(base) || isNaN(buy) || isNaN(mat)) return err('날짜를 모두 입력해 주세요.');
+  if (!(base < buy)) return err('이자지급일 기준(발행일)은 매수일보다 앞이어야 해요.');
+  if (!(buy < mat)) return err('만기일은 매수일보다 뒤여야 해요.');
+
+  const rateScaled = Math.round(rate * 10000);
+  const incRate = Math.round(taxPct / 1.1 * 1e6) / 1e6 / 100;
+  const taxOf = (b) => (b > 0 ? floor10(b * incRate) + floor10(b * incRate * 0.1) : 0);
+
+  // 이자지급일 일정: 기준일에서 주기만큼 더해 만기 전까지
+  const bounds = [];
+  let regEnd = null;
+  for (let k = 0; k < 5000; k++) {
+    const d = addMonths(base, k * cycle);
+    if (d >= mat) { regEnd = d; break; }
+    bounds.push(d);
+  }
+  if (regEnd === null) return err('이자 일정이 너무 깁니다. 날짜를 확인해 주세요.');
+
+  const periods = [];
+  for (let i = 0; i < bounds.length; i++) {
+    const start = bounds[i];
+    const last = i === bounds.length - 1;
+    const end = last ? mat : bounds[i + 1];
+    const regular = last ? regEnd === mat : true;
+    if (end <= buy) continue;
+    const periodDays = daysBetween(start, end);
+    const holdStart = Math.max(start, buy);
+    const holdDays = daysBetween(holdStart, end);
+    // 정규 구간은 표면이율 × 주기/12, 만기가 이자일과 어긋난 마지막 구간은 일수/365
+    const coupon = regular
+      ? fl(face * rateScaled * cycle / 12e6)
+      : fl(face * rateScaled * periodDays / (365 * 1e6));
+    const taxBase = fl(coupon * holdDays / periodDays);
+    periods.push({
+      start, end, regular, periodDays, holdDays, coupon, taxBase,
+      tax: taxOf(taxBase),
+      ratio: holdDays / periodDays,
+    });
+  }
+
+  const couponSum = periods.reduce((s, p) => s + p.coupon, 0);
+  const total = couponSum + face;
+  const gross = total - invest;
+  const tax = periods.reduce((s, p) => s + p.tax, 0);
+  const net = gross - tax;
+  const remDays = daysBetween(buy, mat);
+  const yf = 365 / remDays;
+
+  const periodRet = gross / invest;
+  const simpleAnnual = periodRet * yf;
+  const netAnnual = (net / invest) * yf;
+  const equiv = netAnnual / (1 - taxPct / 100);
+
+  // 투자금액 기준 수익률(매수수익률 환산): 첫 구간 단리, 이후 주기 복리
+  const m = 12 / cycle;
+  const d1 = daysBetween(buy, periods[0].end);
+  const cfs = periods.map((p, i) => p.coupon + (i === periods.length - 1 ? face : 0));
+  const pv = (y) => cfs.reduce((s, c, i) => s + c / ((1 + y * d1 / 365) * Math.pow(1 + y / m, i)), 0);
+  let lo = -0.5, hi = 2, ytm = null;
+  if (pv(lo) >= invest && pv(hi) <= invest) {
+    for (let i = 0; i < 100; i++) {
+      const mid = (lo + hi) / 2;
+      if (pv(mid) > invest) lo = mid; else hi = mid;
+    }
+    ytm = (lo + hi) / 2;
+  }
+
+  // 경과이자와 순수 채권가격 (액면 10,000원당)
+  const cur = periods[0];
+  const accrued = cur.coupon * Math.max(0, daysBetween(cur.start, buy)) / cur.periodDays;
+  const price10k = invest / face * 10000;
+  const accrued10k = accrued / face * 10000;
+
+  const depositTax = taxOf(Math.max(0, fl(gross)));
+
+  return {
+    ok: true,
+    periods, couponSum, total, gross, tax, net, remDays,
+    periodRet, simpleAnnual, netAnnual, equiv, ytm,
+    firstRatio: cur.ratio, firstHoldDays: cur.holdDays, firstPeriodDays: cur.periodDays,
+    accrued, price10k, accrued10k, clean10k: price10k - accrued10k,
+    depositTax, taxSaving: depositTax - tax,
+    stub: periods.some((p) => !p.regular),
+  };
+}
+
+if (typeof module !== 'undefined') module.exports = { calc, parseDate, fmtDate, addMonths, daysBetween };
+
+
+const $ = (id) => document.getElementById(id);
+const nf = new Intl.NumberFormat('ko-KR');
+const won = (n) => (n < 0 ? '-' : '') + nf.format(Math.abs(Math.round(n))) + '원';
+const pct = (x, d) => (x == null || !isFinite(x) ? '-' : (x * 100).toFixed(d == null ? 2 : d) + '%');
+const dec2 = (x) => nf.format(Math.round(x * 100) / 100);
+const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+/* ---------- 상태 ---------- */
+const STORE = 'bondcalc.tabs.v1';
+const MAX = 8;
+const KEYS = ['name', 'face', 'invest', 'rate', 'cycle', 'base', 'buy', 'maturity', 'tax'];
+
+function blank() {
+  return { id: 'b' + Math.random().toString(36).slice(2, 9), name: '', face: '', invest: '', rate: '', cycle: '3', base: '', buy: '', maturity: '', tax: '15.4' };
+}
+
+const state = { bonds: [blank()], active: null };
+state.active = state.bonds[0].id;
+
+function load() {
+  try {
+    const o = JSON.parse(localStorage.getItem(STORE) || 'null');
+    if (!o || !Array.isArray(o.bonds) || !o.bonds.length) return;
+    const seen = new Set();
+    const bonds = o.bonds.slice(0, MAX).map((x) => {
+      const b = blank();
+      KEYS.forEach((k) => { if (x && typeof x[k] === 'string') b[k] = x[k]; });
+      if (x && typeof x.id === 'string' && /^b[a-z0-9]{1,12}$/.test(x.id) && !seen.has(x.id)) b.id = x.id;
+      seen.add(b.id);
+      return b;
+    });
+    state.bonds = bonds;
+    state.active = (o.active === 'compare' || bonds.some((b) => b.id === o.active)) ? o.active : bonds[0].id;
+  } catch (e) { /* 저장소를 못 읽어도 빈 상태로 시작 */ }
+}
+
+function save() {
+  try { localStorage.setItem(STORE, JSON.stringify({ bonds: state.bonds, active: state.active })); } catch (e) { /* 무시 */ }
+}
+
+const cur = () => state.bonds.find((b) => b.id === state.active) || null;
+const label = (b, i) => b.name.trim() || ('새 채권 ' + (i + 1));
+
+function toNum(v) { const t = String(v).replace(/,/g, '').trim(); return t === '' ? NaN : Number(t); }
+
+function toInput(b) {
+  return { face: toNum(b.face), invest: toNum(b.invest), ratePct: toNum(b.rate), cycle: Number(b.cycle), base: b.base, buy: b.buy, maturity: b.maturity, taxPct: toNum(b.tax) };
+}
+
+function evalBond(b) {
+  const inp = toInput(b);
+  const empty = isNaN(inp.face) && isNaN(inp.invest) && isNaN(inp.ratePct) && !inp.base && !inp.buy && !inp.maturity;
+  if (empty) return { state: 'empty', inp };
+  const r = calc(inp);
+  return r.ok ? { state: 'ok', r, inp } : { state: 'error', error: r.error, inp };
+}
+
+/* ---------- 탭 ---------- */
+function renderTabs() {
+  const sel = state.active === 'compare';
+  let h = '<button type="button" role="tab" class="tab cmp-tab" data-id="compare" aria-selected="' + sel + '" tabindex="' + (sel ? 0 : -1) + '">전체 결과</button>';
+  state.bonds.forEach((b, i) => {
+    const s = b.id === state.active;
+    h += '<button type="button" role="tab" class="tab" data-id="' + b.id + '" aria-selected="' + s + '" tabindex="' + (s ? 0 : -1) + '" title="' + esc(label(b, i)) + '">' + esc(label(b, i)) + '</button>';
+  });
+  $('tabs').innerHTML = h;
+  $('add').disabled = state.bonds.length >= MAX;
+  $('add').title = state.bonds.length >= MAX ? '채권은 ' + MAX + '개까지 추가할 수 있어요.' : '';
+  const active = $('tabs').querySelector('[aria-selected="true"]');
+  if (active && active.scrollIntoView) { try { active.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (e) { /* 무시 */ } }
+}
+
+function select(id) {
+  state.active = id;
+  save();
+  renderAll();
+}
+
+/* ---------- 채권별 결과 ---------- */
+const stat = (l, v, badge, sub) => '<div class="stat"><div class="l"><span>' + l + (sub ? '<span class="s">' + sub + '</span>' : '') + '</span>' + (badge ? '<span class="badge">' + badge + '</span>' : '') + '</div><div class="v">' + v + '</div></div>';
+
+function renderOut(b) {
+  const ev = evalBond(b);
+  const top = $('outTop'), bot = $('outBottom');
+  const nm = label(b, state.bonds.indexOf(b));
+  bot.innerHTML = '';
+  if (ev.state === 'empty') {
+    top.innerHTML = '<div class="hero"><h2 class="ht">채권 정보를 입력하면<br>결과가 여기에 나와요</h2></div>';
+    return;
+  }
+  if (ev.state === 'error') {
+    top.innerHTML = '<div class="hero"><div class="hn">' + esc(nm) + '</div><h2 class="ht">입력을 확인해 주세요</h2><div class="hs" style="margin-top:6px">' + esc(ev.error) + '</div></div>';
+    return;
+  }
+  const r = ev.r;
+  const saving = r.taxSaving;
+  const savingText = saving > 0
+    ? '예금처럼 수익 전체에 과세될 때보다 ' + won(saving) + ' 덜 냅니다.'
+    : saving < 0
+      ? '프리미엄을 주고 산 채권이라 예금 방식보다 ' + won(-saving) + ' 더 냅니다.'
+      : '예금 방식 과세와 세금이 같습니다.';
+
+  top.innerHTML =
+    '<div class="hero"><div class="hn">' + esc(nm) + '</div>' +
+      '<h2 class="ht">만기까지 ' + r.remDays + '일,<br>세금 내고 남는 돈은</h2>' +
+      '<div class="big">' + won(r.net) + '</div>' +
+      '<div class="hs">세전 ' + won(r.gross) + ' · 세금 ' + won(r.tax) + '</div></div>' +
+    '<div class="card"><h2>연 환산 수익률</h2>' +
+      stat('투자금액 기준', pct(r.ytm), '선택 기준') +
+      stat('세후 수익률', pct(r.netAnnual)) +
+      stat('예금환산', pct(r.equiv)) +
+      '<p class="note">투자금액 기준 수익률은 앱의 매수수익률에 해당해요. 앱은 가격을 원 단위로 절사해서 0.1%p 안팎 차이가 날 수 있어요. 예금환산은 같은 세후 수익을 내는 예금의 세전 금리입니다.</p>' +
+    '</div>';
+
+  const per = r.periods.map((p) =>
+    stat(fmtDate(p.end).slice(2) + ' 이자' + (p.regular ? '' : ' <span class="badge">일수 계산</span>'), won(p.coupon), null,
+      '보유 ' + p.holdDays + '/' + p.periodDays + '일 · 세금 ' + won(p.tax))
+  ).join('');
+
+  bot.innerHTML =
+    '<div class="card"><h2>이자와 세금</h2>' + per +
+      '<div class="divider"></div>' +
+      stat('단순 연환산 (세전)', pct(r.simpleAnnual), null, '기간수익률 ' + pct(r.periodRet, 3)) +
+      stat('매수단가 (10,000원당)', dec2(r.price10k) + '원') +
+      stat('경과이자', dec2(r.accrued10k) + '원') +
+      stat('순수 채권가격', dec2(r.clean10k) + '원') +
+      '<p class="note">순수 채권가격이 10,000원보다 낮으면 할인 매수, 높으면 프리미엄 매수입니다.' +
+      (r.stub ? ' 마지막 구간은 만기일이 이자지급일과 달라서 일수 ÷ 365로 이자를 계산했어요.' : '') + '</p>' +
+      '<div class="divider"></div>' +
+      '<p class="note" style="margin-top:4px">예금 방식 과세와의 차이: 수익 전체에 과세하면 ' + won(r.depositTax) + ', 이 채권은 ' + won(r.tax) + '입니다. ' + savingText + '</p>' +
+    '</div>';
+}
+
+/* ---------- 전체 결과 ---------- */
+function renderCompare() {
+  const items = state.bonds.map((b, i) => ({ b, label: label(b, i), ev: evalBond(b) }));
+  const ok = items.filter((x) => x.ev.state === 'ok');
+  const filled = items.filter((x) => x.ev.state !== 'empty');
+  const box = $('cmp');
+  if (!filled.length) {
+    box.innerHTML = '<div class="hero"><h2 class="ht">채권 탭에서 정보를 입력하면<br>여기에 모아서 보여드려요</h2></div>';
+    return;
+  }
+  const bestOf = (fn) => {
+    if (ok.length < 2) return null;
+    const vals = ok.map((x) => fn(x.ev.r)).filter((v) => v != null && isFinite(v));
+    if (vals.length < 2) return null;
+    const mx = Math.max.apply(null, vals);
+    return vals.some((v) => Math.abs(v - mx) > 1e-12) ? mx : null;
+  };
+  const M = [
+    { k: '기준 수익률', fn: (r) => r.ytm, f: (r) => pct(r.ytm) },
+    { k: '세후 수익률', fn: (r) => r.netAnnual, f: (r) => pct(r.netAnnual) },
+    { k: '세후 수익', fn: (r) => r.net, f: (r) => won(r.net) },
+  ];
+  const tops = M.map((m) => bestOf(m.fn));
+
+  let h = '<div class="hero"><h2 class="ht">채권 ' + items.length + '개를<br>한눈에 볼 수 있어요</h2>' +
+    '<div class="hs" style="margin-top:6px">' + (ok.length >= 2 ? '파란 표시는 항목별로 가장 높은 값이에요' : '계산이 끝난 채권이 2개 이상이면 가장 높은 값이 표시돼요') + '</div></div>';
+
+  items.forEach((x) => {
+    h += '<div class="card bcard"><div class="top"><button type="button" class="lnk" data-go="' + x.b.id + '">' + esc(x.label) + '</button>';
+    if (x.ev.state !== 'ok') {
+      h += '</div><p class="sub">' + (x.ev.state === 'empty' ? '입력이 필요해요. 이름을 눌러 입력하세요.' : esc(x.ev.error)) + '</p></div>';
+      return;
+    }
+    const r = x.ev.r;
+    h += '<span class="pill">잔존 ' + r.remDays + '일</span></div><div class="metrics">';
+    M.forEach((m, i) => {
+      const best = tops[i] != null && Math.abs(m.fn(r) - tops[i]) <= 1e-12;
+      h += '<div class="metric' + (best ? ' best' : '') + '"><div class="k">' + m.k + (best ? '<span class="badge">최고</span>' : '') + '</div><div class="v">' + m.f(r) + '</div></div>';
+    });
+    h += '</div><p class="sub">투자 ' + won(x.ev.inp.invest) + ' · 표면 ' + x.ev.inp.ratePct + '% · 예금환산 ' + pct(r.equiv) + ' · 만기 ' + fmtDate(parseDate(x.b.maturity)) + '</p></div>';
+  });
+
+  h += '<div class="card"><h2 style="font-size:15px;margin-bottom:10px">알아두세요</h2><ul class="list">' +
+    '<li>채권을 고를 때는 기준 수익률(투자금액 기준)을 먼저 보세요.</li>' +
+    '<li>연 환산 수익률은 잔존일수가 짧을수록 크게 흔들려요. 잔존일수와 세후 수익 금액을 함께 보세요.</li>' +
+    '<li>신용도와 변제순위가 비슷한 채권끼리 봐야 수익률 차이가 의미 있어요.</li></ul></div>';
+  box.innerHTML = h;
+}
+
+/* ---------- 입력칸 <-> 상태 ---------- */
+function fillInputs(b) {
+  KEYS.forEach((k) => { $(k).value = b[k]; });
+}
+
+function readInputs(b) {
+  KEYS.forEach((k) => { b[k] = $(k).value; });
+}
+
+function fmtMoneyInput(el) {
+  const v = el.value.replace(/,/g, '').trim();
+  if (v !== '' && !isNaN(Number(v))) el.value = nf.format(Number(v));
+}
+
+function onEdit() {
+  const b = cur();
+  if (!b) return;
+  readInputs(b);
+  save();
+  renderTabs();
+  renderOut(b);
+}
+
+/* ---------- 삭제 버튼 (두 번 눌러 확인) ---------- */
+let armTimer = null;
+function delLabel() {
+  $('del').classList.remove('armed');
+  $('del').textContent = state.bonds.length > 1 ? '이 채권 삭제' : '입력 비우기';
+}
+function disarm() { clearTimeout(armTimer); armTimer = null; delLabel(); }
+
+$('del').addEventListener('click', () => {
+  const b = cur();
+  if (!b) return;
+  if (!armTimer) {
+    $('del').classList.add('armed');
+    $('del').textContent = state.bonds.length > 1 ? '한 번 더 누르면 삭제돼요' : '한 번 더 누르면 비워져요';
+    armTimer = setTimeout(disarm, 3000);
+    return;
+  }
+  clearTimeout(armTimer); armTimer = null;
+  if (state.bonds.length > 1) {
+    const i = state.bonds.indexOf(b);
+    state.bonds.splice(i, 1);
+    state.active = state.bonds[Math.min(i, state.bonds.length - 1)].id;
+  } else {
+    const nb = blank(); nb.id = b.id; state.bonds[0] = nb;
+  }
+  save();
+  renderAll();
+});
+
+/* ---------- 전체 그리기 ---------- */
+function renderAll() {
+  disarm();
+  renderTabs();
+  const isCmp = state.active === 'compare';
+  $('bondView').hidden = isCmp;
+  $('compareView').hidden = !isCmp;
+  if (isCmp) { renderCompare(); return; }
+  const b = cur();
+  fillInputs(b);
+  renderOut(b);
+}
+
+/* ---------- 이벤트 ---------- */
+$('tabs').addEventListener('click', (e) => {
+  const t = e.target.closest('[data-id]');
+  if (t) select(t.dataset.id);
+});
+$('tabs').addEventListener('keydown', (e) => {
+  if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+  const ids = ['compare'].concat(state.bonds.map((b) => b.id));
+  const i = ids.indexOf(state.active);
+  const n = (i + (e.key === 'ArrowRight' ? 1 : -1) + ids.length) % ids.length;
+  e.preventDefault();
+  select(ids[n]);
+  const s = $('tabs').querySelector('[aria-selected="true"]');
+  if (s) s.focus();
+});
+$('add').addEventListener('click', () => {
+  if (state.bonds.length >= MAX) return;
+  const b = blank();
+  state.bonds.push(b);
+  select(b.id);
+  try { window.scrollTo(0, 0); } catch (e) { /* 무시 */ }
+});
+$('cmp').addEventListener('click', (e) => {
+  const g = e.target.closest('[data-go]');
+  if (g) select(g.dataset.go);
+});
+$('fields').addEventListener('input', onEdit);
+$('fields').addEventListener('change', onEdit);
+['face', 'invest'].forEach((id) => $(id).addEventListener('blur', () => { fmtMoneyInput($(id)); onEdit(); }));
+
+load();
+renderAll();
+</script>
+<script>
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
+</script>
+</body>
+</html>
