@@ -128,6 +128,7 @@ details.foot ul{margin:8px 0 0;padding-left:18px}
           <option value="3" selected>3개월마다</option>
           <option value="6">6개월마다</option>
           <option value="12">1년마다</option>
+          <option value="c5s2">복5단2 (만기에 일시지급)</option>
         </select>
       </div>
       <div class="field full">
@@ -167,6 +168,7 @@ details.foot ul{margin:8px 0 0;padding-left:18px}
   <ul>
     <li>이표채를 만기까지 보유하고, 이자는 지급일마다 받는다고 봅니다. 영업일 보정과 중도 매도는 반영하지 않아요.</li>
     <li>세금은 보유기간 이자에만 계산하고 10원 미만은 버립니다. 개인의 채권 매매차익은 비과세로 봅니다.</li>
+    <li>복5단2는 5년 연복리 뒤 2년 단리 이자를 만기에 한 번 받고, 세금은 총이자에서 매수일까지 붙은 이자를 뺀 금액에 계산해요.</li>
     <li>만기일이 이자지급일과 하루라도 어긋나면 마지막 구간 이자는 일수 ÷ 365로 계산합니다.</li>
     <li>앱 숫자와 몇 원 차이가 날 수 있고, 만기가 짧을수록 연 환산 수익률은 크게 흔들려 보입니다. 투자 전에 증권사 화면과 함께 확인하세요.</li>
     <li>입력한 내용은 이 브라우저에만 저장돼요. 다른 기기나 다른 브라우저에는 나타나지 않습니다.</li>
@@ -218,7 +220,8 @@ function calc(inp) {
   if (!(face > 0)) return err('액면금액을 입력해 주세요.');
   if (!(invest > 0)) return err('투자금액을 입력해 주세요.');
   if (!(rate >= 0)) return err('표면이율을 입력해 주세요.');
-  if (![1, 2, 3, 6, 12].includes(cycle)) return err('이자지급주기를 선택해 주세요.');
+  const c5s2 = cycle === 'c5s2';
+  if (!c5s2 && ![1, 2, 3, 6, 12].includes(cycle)) return err('이자지급주기를 선택해 주세요.');
   if (!(taxPct >= 0 && taxPct < 100)) return err('세율은 0 이상 100 미만으로 입력해 주세요.');
   if (isNaN(base) || isNaN(buy) || isNaN(mat)) return err('날짜를 모두 입력해 주세요.');
   if (!(base < buy)) return err('이자지급일 기준(발행일)은 매수일보다 앞이어야 해요.');
@@ -228,6 +231,25 @@ function calc(inp) {
   const incRate = Math.round(taxPct / 1.1 * 1e6) / 1e6 / 100;
   const taxOf = (b) => (b > 0 ? floor10(b * incRate) + floor10(b * incRate * 0.1) : 0);
 
+  // 복5단2: 5년 연복리 + 2년 단리, 이자는 만기에 한 번. 보유기간 이자 = 총이자 - 매수일까지 붙은 이자
+  const periods = [];
+  let accruedAtBuy = 0;
+  if (c5s2) {
+    const due = addMonths(base, 84);
+    if (Math.abs(daysBetween(due, mat)) > 3) return err('복5단2 채권의 만기일은 발행일의 7년 뒤(' + fmtDate(due) + ')여야 해요.');
+    const r = rateScaled / 1e6;
+    const coupon = fl(face * (Math.pow(1 + r, 5) * (1 + 2 * r) - 1));
+    let y = 0;
+    while (y < 6 && addMonths(base, (y + 1) * 12) <= buy) y++;
+    const from = addMonths(base, y * 12);
+    const frac = (buy - from) / (addMonths(base, (y + 1) * 12) - from);
+    const factor = y < 5 ? Math.pow(1 + r, y) * (1 + r * frac) : Math.pow(1 + r, 5) * (1 + r * (y - 5 + frac));
+    accruedAtBuy = face * (factor - 1);
+    const periodDays = daysBetween(base, mat);
+    const holdDays = daysBetween(buy, mat);
+    const taxBase = Math.max(0, coupon - fl(accruedAtBuy));
+    periods.push({ start: base, end: mat, regular: true, periodDays, holdDays, coupon, taxBase, tax: taxOf(taxBase), ratio: holdDays / periodDays });
+  } else {
   // 이자지급일 일정: 기준일에서 주기만큼 더해 만기 전까지
   const bounds = [];
   let regEnd = null;
@@ -238,7 +260,6 @@ function calc(inp) {
   }
   if (regEnd === null) return err('이자 일정이 너무 깁니다. 날짜를 확인해 주세요.');
 
-  const periods = [];
   for (let i = 0; i < bounds.length; i++) {
     const start = bounds[i];
     const last = i === bounds.length - 1;
@@ -259,6 +280,7 @@ function calc(inp) {
       ratio: holdDays / periodDays,
     });
   }
+  }
 
   const couponSum = periods.reduce((s, p) => s + p.coupon, 0);
   const total = couponSum + face;
@@ -277,7 +299,14 @@ function calc(inp) {
   const m = 12 / cycle;
   const d1 = daysBetween(buy, periods[0].end);
   const cfs = periods.map((p, i) => p.coupon + (i === periods.length - 1 ? face : 0));
-  const pv = (y) => cfs.reduce((s, c, i) => s + c / ((1 + y * d1 / 365) * Math.pow(1 + y / m, i)), 0);
+  let pv = (y) => cfs.reduce((s, c, i) => s + c / ((1 + y * d1 / 365) * Math.pow(1 + y / m, i)), 0);
+  if (c5s2) {
+    // 만기 일시지급: 남은 기간의 자투리 일수는 단리, 온전한 해는 연복리
+    let n = 0;
+    while (addMonths(mat, -12 * (n + 1)) >= buy) n++;
+    const stubDays = daysBetween(buy, addMonths(mat, -12 * n));
+    pv = (y) => cfs[0] / ((1 + y * stubDays / 365) * Math.pow(1 + y, n));
+  }
   let lo = -0.5, hi = 2, ytm = null;
   if (pv(lo) >= invest && pv(hi) <= invest) {
     for (let i = 0; i < 100; i++) {
@@ -289,7 +318,7 @@ function calc(inp) {
 
   // 경과이자와 순수 채권가격 (액면 10,000원당)
   const cur = periods[0];
-  const accrued = cur.coupon * Math.max(0, daysBetween(cur.start, buy)) / cur.periodDays;
+  const accrued = c5s2 ? accruedAtBuy : cur.coupon * Math.max(0, daysBetween(cur.start, buy)) / cur.periodDays;
   const price10k = invest / face * 10000;
   const accrued10k = accrued / face * 10000;
 
@@ -303,6 +332,7 @@ function calc(inp) {
     accrued, price10k, accrued10k, clean10k: price10k - accrued10k,
     depositTax, taxSaving: depositTax - tax,
     stub: periods.some((p) => !p.regular),
+    lump: c5s2,
   };
 }
 
@@ -355,7 +385,7 @@ const label = (b, i) => b.name.trim() || ('새 채권 ' + (i + 1));
 function toNum(v) { const t = String(v).replace(/,/g, '').trim(); return t === '' ? NaN : Number(t); }
 
 function toInput(b) {
-  return { face: toNum(b.face), invest: toNum(b.invest), ratePct: toNum(b.rate), cycle: Number(b.cycle), base: b.base, buy: b.buy, maturity: b.maturity, taxPct: toNum(b.tax) };
+  return { face: toNum(b.face), invest: toNum(b.invest), ratePct: toNum(b.rate), cycle: b.cycle === 'c5s2' ? b.cycle : Number(b.cycle), base: b.base, buy: b.buy, maturity: b.maturity, taxPct: toNum(b.tax) };
 }
 
 function evalBond(b) {
@@ -424,7 +454,7 @@ function renderOut(b) {
     '</div>';
 
   const per = r.periods.map((p) =>
-    stat(fmtDate(p.end).slice(2) + ' 이자' + (p.regular ? '' : ' <span class="badge">일수 계산</span>'), won(p.coupon), null,
+    stat(fmtDate(p.end).slice(2) + ' 이자' + (r.lump ? ' <span class="badge">만기 일시지급</span>' : '') + (p.regular ? '' : ' <span class="badge">일수 계산</span>'), won(p.coupon), null,
       '보유 ' + p.holdDays + '/' + p.periodDays + '일 · 세금 ' + won(p.tax))
   ).join('');
 
