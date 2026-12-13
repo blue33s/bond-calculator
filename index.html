@@ -365,7 +365,7 @@ function simulateSale(inp, r, price, sellDate) {
   if (date < buy || date >= mat) return err('매도 예정일은 매수일부터 만기 전날까지만 가능해요.');
   const face = inp.face, invest = inp.invest;
   const proceeds = fl(face * price / 10000);
-  let coupons = 0, tax = 0, accrued = 0;
+  let coupons = 0, tax = 0, accrued = 0, paidTax = 0;
   r.periods.forEach((p) => {
     if (r.lump) {
       accrued = fl(r.accruedAt(date));
@@ -373,6 +373,7 @@ function simulateSale(inp, r, price, sellDate) {
     } else if (p.end <= date) {
       coupons += p.coupon;
       tax += p.tax;
+      paidTax += p.tax;
     } else if (p.start <= date) {
       accrued = fl(p.coupon * daysBetween(p.start, date) / p.periodDays);
       const held = daysBetween(Math.max(p.start, buy), date);
@@ -381,7 +382,13 @@ function simulateSale(inp, r, price, sellDate) {
   });
   const net = proceeds + coupons - invest - tax;
   const days = daysBetween(buy, date);
+  // 팔 때 손에 쥐는 돈을 만기까지 굴려 만기 보유와 같아지는 연 금리(세전, 단리). 소수 둘째 자리 올림
+  const cash = proceeds - (tax - paidTax);
+  const restDays = daysBetween(date, mat);
+  const gap = r.net - net;
+  const needRate = gap > 0 ? Math.ceil(gap / (cash * (1 - inp.taxPct / 100) * restDays / 365) * 10000 - 1e-9) / 10000 : null;
   return {
+    cash, restDays, needRate,
     ok: true, proceeds, coupons, accrued, tax, net, days, date,
     annual: days > 0 ? (net / invest) * (365 / days) : null,
     // 만기까지 보유한 세후 수익과 같아지는 매도단가 (원 단위 올림)
@@ -567,6 +574,13 @@ function openSim(b) {
   $('simView').innerHTML =
     '<button type="button" class="ghost back" id="simBack">← 돌아가기</button>' +
     '<div class="hero"><div class="hn">' + esc(label(b, state.bonds.indexOf(b))) + ' · 매도단가 ' + dec2(toNum(b.sellPrice)) + '원</div><h2 class="ht">' + head + '</h2></div>' +
+    '<div class="card">' + (sale.needRate == null
+      ? '<div class="hs">팔고 다시 투자하지 않아도<br>만기까지 보유한 것 이상이에요</div>'
+      : '<div class="hs">팔고 받은 ' + won(sale.cash) + '을<br>남은 ' + sale.restDays + '일 동안 굴린다면</div>' +
+        '<div class="big" style="font-size:28px;font-weight:700;color:var(--accent)">연 ' + pct(sale.needRate) + ' 이상</div>' +
+        '<div class="hs">이 금리를 받아야 만기 보유보다 벌어요</div>' +
+        '<p class="note">세전 금리이고 단리 기준이에요. 이자에는 세율 ' + ev.inp.taxPct + '%를 적용했어요. 남은 기간에 실제로 넣을 수 있는 상품의 금리와 비교해 보세요.</p>') +
+    '</div>' +
     '<div class="card"><table class="cmpt"><thead><tr><th></th><th scope="col">' + md + ' 매도</th><th scope="col">만기 보유</th></tr></thead><tbody>' +
       row('파는 금액(이자 제외)<br>/ 만기 원금', won(sale.proceeds - sale.accrued), won(ev.inp.face)) +
       row('투자금액', won(-ev.inp.invest), won(-ev.inp.invest)) +
