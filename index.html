@@ -48,8 +48,10 @@ header.top h1{font-size:16px;font-weight:700;margin:6px 4px 0}
 .hero .ht{font-size:24px;line-height:1.35;font-weight:700;margin:0}
 .hero .big{font-size:42px;line-height:1.2;font-weight:700;color:var(--accent);margin:6px 0 4px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .hero .hs{font-size:14px;color:var(--muted)}
-.hero .bp{margin-top:18px;font-size:14px;color:var(--muted)}
-.hero .bp b{display:block;font-size:30px;line-height:1.3;color:var(--accent);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.hero .sum{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 8px;margin:6px 0 4px}
+.hero .sum .big{margin:0;font-size:min(42px,10.5vw)}
+.hero .bp{margin-left:auto;text-align:right;font-size:12px;line-height:1.45;color:var(--muted)}
+.hero .bp b{display:block;font-size:24px;line-height:1.3;color:var(--accent);font-variant-numeric:tabular-nums}
 .stat{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:9px 0}
 .stat .l{font-size:15px;color:var(--muted);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .stat .v{font-size:18px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -86,6 +88,16 @@ header.top h1{font-size:16px;font-weight:700;margin:6px 4px 0}
 details.foot{font-size:12.5px;color:var(--faint);line-height:1.6;padding:0 4px}
 details.foot summary{cursor:pointer;font-weight:600;color:var(--muted)}
 details.foot ul{margin:8px 0 0;padding-left:18px}
+.sell .cta{margin-top:18px;padding:14px;font-size:16px}
+.sell .err{margin:10px 0 0;font-size:13px;color:var(--warn)}
+.back{align-self:flex-start}
+.cmpt{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+.cmpt th,.cmpt td{padding:7px 0 7px 6px;text-align:right;white-space:nowrap;font-weight:400}
+.cmpt tr>:first-child{text-align:left;padding-left:0;color:var(--muted);white-space:normal}
+.cmpt thead th{font-size:12px;color:var(--faint)}
+.cmpt tr.sum-row>*{border-top:1px solid var(--line);font-weight:700;color:var(--ink)}
+.cmpt tr.sum-row>.win{color:var(--accent)}
+#simView{display:flex;flex-direction:column;gap:16px}
 .sample{text-align:center;font-size:11.5px;color:var(--faint)}
 </style>
 <body>
@@ -163,12 +175,14 @@ details.foot ul{margin:8px 0 0;padding-left:18px}
   <div id="cmp"></div>
 </section>
 
+<div id="simView" hidden></div>
+
 <button type="button" class="cta" id="add">채권 추가하기</button>
 
 <details class="foot">
   <summary>계산 가정</summary>
   <ul>
-    <li>이표채를 만기까지 보유하고, 이자는 지급일마다 받는다고 봅니다. 영업일 보정과 중도 매도는 반영하지 않아요.</li>
+    <li>이표채를 만기까지 보유하고, 이자는 지급일마다 받는다고 봅니다. 영업일 보정은 반영하지 않고, 중도 매도는 매도 시뮬레이션에서만 비교해요.</li>
     <li>세금은 보유기간 이자에만 계산하고 10원 미만은 버립니다. 개인의 채권 매매차익은 비과세로 봅니다.</li>
     <li>복5단2는 5년 연복리 뒤 2년 단리 이자를 만기에 한 번 받고, 세금은 총이자에서 매수일까지 붙은 이자를 뺀 금액에 계산해요.</li>
     <li>만기일이 이자지급일과 하루라도 어긋나면 마지막 구간 이자는 일수 ÷ 365로 계산합니다.</li>
@@ -236,17 +250,21 @@ function calc(inp) {
   // 복5단2: 5년 연복리 + 2년 단리, 이자는 만기에 한 번. 보유기간 이자 = 총이자 - 매수일까지 붙은 이자
   const periods = [];
   let accruedAtBuy = 0;
+  let accruedAt = null;
   if (c5s2) {
     const due = addMonths(base, 84);
     if (Math.abs(daysBetween(due, mat)) > 3) return err('복5단2 채권의 만기일은 발행일의 7년 뒤(' + fmtDate(due) + ')여야 해요.');
     const r = rateScaled / 1e6;
     const coupon = fl(face * (Math.pow(1 + r, 5) * (1 + 2 * r) - 1));
-    let y = 0;
-    while (y < 6 && addMonths(base, (y + 1) * 12) <= buy) y++;
-    const from = addMonths(base, y * 12);
-    const frac = (buy - from) / (addMonths(base, (y + 1) * 12) - from);
-    const factor = y < 5 ? Math.pow(1 + r, y) * (1 + r * frac) : Math.pow(1 + r, 5) * (1 + r * (y - 5 + frac));
-    accruedAtBuy = face * (factor - 1);
+    accruedAt = (t) => {
+      let y = 0;
+      while (y < 6 && addMonths(base, (y + 1) * 12) <= t) y++;
+      const from = addMonths(base, y * 12);
+      const frac = (t - from) / (addMonths(base, (y + 1) * 12) - from);
+      const factor = y < 5 ? Math.pow(1 + r, y) * (1 + r * frac) : Math.pow(1 + r, 5) * (1 + r * (y - 5 + frac));
+      return face * (factor - 1);
+    };
+    accruedAtBuy = accruedAt(buy);
     const periodDays = daysBetween(base, mat);
     const holdDays = daysBetween(buy, mat);
     const taxBase = Math.max(0, coupon - fl(accruedAtBuy));
@@ -334,11 +352,44 @@ function calc(inp) {
     accrued, price10k, accrued10k, clean10k: price10k - accrued10k,
     depositTax, taxSaving: depositTax - tax,
     stub: periods.some((p) => !p.regular),
-    lump: c5s2,
+    lump: c5s2, accruedAt, taxOf,
   };
 }
 
-if (typeof module !== 'undefined') module.exports = { calc, parseDate, fmtDate, addMonths, daysBetween };
+/* 만기 전에 팔 때: 매도단가(10,000원당, 경과이자 포함)와 매도일로 세후 수익을 구한다 */
+function simulateSale(inp, r, price, sellDate) {
+  const err = (m) => ({ ok: false, error: m });
+  const buy = parseDate(inp.buy), mat = parseDate(inp.maturity), date = parseDate(sellDate);
+  if (!(price > 0)) return err('매도단가를 입력해 주세요.');
+  if (isNaN(date)) return err('매도 예정일을 입력해 주세요.');
+  if (date < buy || date >= mat) return err('매도 예정일은 매수일부터 만기 전날까지만 가능해요.');
+  const face = inp.face, invest = inp.invest;
+  const proceeds = fl(face * price / 10000);
+  let coupons = 0, tax = 0, accrued = 0;
+  r.periods.forEach((p) => {
+    if (r.lump) {
+      accrued = fl(r.accruedAt(date));
+      tax += r.taxOf(Math.max(0, accrued - fl(r.accruedAt(buy))));
+    } else if (p.end <= date) {
+      coupons += p.coupon;
+      tax += p.tax;
+    } else if (p.start <= date) {
+      accrued = fl(p.coupon * daysBetween(p.start, date) / p.periodDays);
+      const held = daysBetween(Math.max(p.start, buy), date);
+      if (held > 0) tax += r.taxOf(fl(p.coupon * held / p.periodDays));
+    }
+  });
+  const net = proceeds + coupons - invest - tax;
+  const days = daysBetween(buy, date);
+  return {
+    ok: true, proceeds, coupons, accrued, tax, net, days, date,
+    annual: days > 0 ? (net / invest) * (365 / days) : null,
+    // 만기까지 보유한 세후 수익과 같아지는 매도단가 (원 단위 올림)
+    evenPrice: Math.ceil((r.net + invest + tax - coupons) * 10000 / face - 1e-9),
+  };
+}
+
+if (typeof module !== 'undefined') module.exports = { simulateSale, calc, parseDate, fmtDate, addMonths, daysBetween };
 
 
 const $ = (id) => document.getElementById(id);
@@ -354,7 +405,7 @@ const MAX = 8;
 const KEYS = ['name', 'face', 'invest', 'rate', 'cycle', 'base', 'buy', 'maturity', 'tax'];
 
 function blank() {
-  return { id: 'b' + Math.random().toString(36).slice(2, 9), name: '', face: '', invest: '', rate: '', cycle: '3', base: '', buy: '', maturity: '', tax: '15.4' };
+  return { id: 'b' + Math.random().toString(36).slice(2, 9), name: '', face: '', invest: '', rate: '', cycle: '3', base: '', buy: '', maturity: '', tax: '15.4', sellPrice: '', sellDate: '' };
 }
 
 const state = { bonds: [blank()], active: null };
@@ -367,7 +418,7 @@ function load() {
     const seen = new Set();
     const bonds = o.bonds.slice(0, MAX).map((x) => {
       const b = blank();
-      KEYS.forEach((k) => { if (x && typeof x[k] === 'string') b[k] = x[k]; });
+      KEYS.concat(['sellPrice', 'sellDate']).forEach((k) => { if (x && typeof x[k] === 'string') b[k] = x[k]; });
       if (x && typeof x.id === 'string' && /^b[a-z0-9]{1,12}$/.test(x.id) && !seen.has(x.id)) b.id = x.id;
       seen.add(b.id);
       return b;
@@ -446,9 +497,10 @@ function renderOut(b) {
   top.innerHTML =
     '<div class="hero"><div class="hn">' + esc(nm) + '</div>' +
       '<h2 class="ht">만기까지 ' + r.remDays + '일,<br>세금 내고 남는 돈은</h2>' +
-      '<div class="big">' + won(r.net) + '</div>' +
-      '<div class="hs">세전 ' + won(r.gross) + ' · 세금 ' + won(r.tax) + '</div>' +
-      '<div class="bp">매수단가 (10,000원당)<b>' + dec2(r.price10k) + '원</b>이보다 비싸게 팔면 매매차익이 나요</div></div>' +
+      '<div class="sum"><div class="big">' + won(r.net) + '</div>' +
+      '<div class="bp">매수단가 (1만원당)<b>' + dec2(r.price10k) + '원</b>이보다 비싸게 팔면<br>매매차익이 나요</div></div>' +
+      '<div class="hs">세전 ' + won(r.gross) + ' · 세금 ' + won(r.tax) + '</div></div>' +
+    sellCard(b) +
     '<div class="card"><h2>연 환산 수익률</h2>' +
       stat('투자금액 기준', pct(r.ytm), '선택 기준') +
       stat('세후 수익률', pct(r.netAnnual)) +
@@ -473,6 +525,63 @@ function renderOut(b) {
       '<div class="divider"></div>' +
       '<p class="note" style="margin-top:4px">예금 방식 과세와의 차이: 수익 전체에 과세하면 ' + won(r.depositTax) + ', 이 채권은 ' + won(r.tax) + '입니다. ' + savingText + '</p>' +
     '</div>';
+}
+
+/* ---------- 매도 시뮬레이션 ---------- */
+function todayStr() {
+  const d = new Date();
+  return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+}
+
+function sellDateOf(b) {
+  if (b.sellDate) return b.sellDate;
+  const t = todayStr();
+  return t >= b.buy && t < b.maturity ? t : '';
+}
+
+function sellCard(b) {
+  return '<div class="card sell"><div class="fields">' +
+    '<div class="field"><label for="sellPrice">매도단가 (1만원당)</label><input id="sellPrice" type="text" inputmode="decimal" autocomplete="off" value="' + esc(b.sellPrice) + '"></div>' +
+    '<div class="field"><label for="sellDate">매도 예정일</label><input id="sellDate" type="date" value="' + esc(sellDateOf(b)) + '"></div>' +
+    '</div><button type="button" class="cta" id="sim">시뮬레이션</button><p class="err" id="simErr" role="alert" hidden></p></div>';
+}
+
+function openSim(b) {
+  const ev = evalBond(b);
+  if (ev.state !== 'ok') return;
+  const r = ev.r;
+  const sale = simulateSale(ev.inp, r, toNum(b.sellPrice), sellDateOf(b));
+  if (!sale.ok) {
+    $('simErr').textContent = sale.error;
+    $('simErr').hidden = false;
+    return;
+  }
+  const diff = r.net - sale.net;
+  const head = diff > 0
+    ? '만기까지 갖고 있으면<div class="big">' + won(diff) + '</div>더 받아요'
+    : diff < 0
+      ? '이 날 팔면<div class="big">' + won(-diff) + '</div>더 받아요'
+      : '팔아도 만기까지 갖고 있어도<div class="big">같아요</div>';
+  const row = (l, a, c, cls, winA, winC) => '<tr' + (cls ? ' class="' + cls + '"' : '') + '><th scope="row">' + l + '</th><td' + (winA ? ' class="win"' : '') + '>' + a + '</td><td' + (winC ? ' class="win"' : '') + '>' + c + '</td></tr>';
+  const md = fmtDate(sale.date).slice(5).replace('.', '/');
+  $('simView').innerHTML =
+    '<button type="button" class="ghost back" id="simBack">← 돌아가기</button>' +
+    '<div class="hero"><div class="hn">' + esc(label(b, state.bonds.indexOf(b))) + ' · 매도단가 ' + dec2(toNum(b.sellPrice)) + '원</div><h2 class="ht">' + head + '</h2></div>' +
+    '<div class="card"><table class="cmpt"><thead><tr><th></th><th scope="col">' + md + ' 매도</th><th scope="col">만기 보유</th></tr></thead><tbody>' +
+      row('파는 금액(이자 제외)<br>/ 만기 원금', won(sale.proceeds - sale.accrued), won(ev.inp.face)) +
+      row('투자금액', won(-ev.inp.invest), won(-ev.inp.invest)) +
+      row('이자 및 경과이자', won(sale.coupons + sale.accrued), won(r.couponSum)) +
+      row('세금', won(-sale.tax), won(-r.tax)) +
+      row('세후 수익', won(sale.net), won(r.net), 'sum-row', diff < 0, diff > 0) +
+      row('보유일', sale.days + '일', r.remDays + '일') +
+      row('세후 연환산', pct(sale.annual), pct(r.netAnnual)) +
+    '</tbody></table></div>' +
+    '<div class="card"><div class="hs">' + md + '에 이 가격 이상으로 팔면<br>만기까지 보유한 만큼 벌어요</div><div class="big" style="font-size:28px;font-weight:700;color:var(--accent)">' + nf.format(sale.evenPrice) + '원</div>' +
+      '<p class="note">매도단가는 경과이자를 포함한 가격으로 계산해요. 그때까지의 경과이자는 "이자 및 경과이자"에 나눠 적었어요. 매도 수수료는 반영하지 않았어요.</p></div>';
+  $('bondView').hidden = true;
+  $('add').hidden = true;
+  $('simView').hidden = false;
+  window.scrollTo(0, 0);
 }
 
 /* ---------- 전체 결과 ---------- */
@@ -581,6 +690,8 @@ function renderAll() {
   disarm();
   renderTabs();
   const isCmp = state.active === 'compare';
+  $('simView').hidden = true;
+  $('add').hidden = false;
   $('bondView').hidden = isCmp;
   $('compareView').hidden = !isCmp;
   if (isCmp) { renderCompare(); return; }
@@ -610,6 +721,20 @@ $('add').addEventListener('click', () => {
   state.bonds.push(b);
   select(b.id);
   try { window.scrollTo(0, 0); } catch (e) { /* 무시 */ }
+});
+$('outTop').addEventListener('input', (e) => {
+  const b = cur();
+  if (!b || (e.target.id !== 'sellPrice' && e.target.id !== 'sellDate')) return;
+  b[e.target.id] = e.target.value;
+  $('simErr').hidden = true;
+  save();
+});
+$('outTop').addEventListener('click', (e) => {
+  const b = cur();
+  if (b && e.target.id === 'sim') openSim(b);
+});
+$('simView').addEventListener('click', (e) => {
+  if (e.target.id === 'simBack') renderAll();
 });
 $('cmp').addEventListener('click', (e) => {
   const g = e.target.closest('[data-go]');
