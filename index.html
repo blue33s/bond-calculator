@@ -396,7 +396,26 @@ function simulateSale(inp, r, price, sellDate) {
   };
 }
 
-if (typeof module !== 'undefined') module.exports = { simulateSale, calc, parseDate, fmtDate, addMonths, daysBetween };
+/* 매수 때 수익률이 그대로라면 그날의 가격(10,000원당, 경과이자 포함)은 얼마인지 추정 */
+function estimatePrice(inp, r, dateStr) {
+  const date = parseDate(dateStr), buy = parseDate(inp.buy), mat = parseDate(inp.maturity);
+  if (r.ytm == null || !(date >= buy && date < mat)) return null;
+  const y = r.ytm;
+  let value;
+  if (r.lump) {
+    let n = 0;
+    while (addMonths(mat, -12 * (n + 1)) >= date) n++;
+    const stubDays = daysBetween(date, addMonths(mat, -12 * n));
+    value = (inp.face + r.couponSum) / ((1 + y * stubDays / 365) * Math.pow(1 + y, n));
+  } else {
+    const rest = r.periods.filter((p) => p.end > date);
+    const m = 12 / inp.cycle, d1 = daysBetween(date, rest[0].end);
+    value = rest.reduce((s, p, i) => s + (p.coupon + (i === rest.length - 1 ? inp.face : 0)) / ((1 + y * d1 / 365) * Math.pow(1 + y / m, i)), 0);
+  }
+  return value / inp.face * 10000;
+}
+
+if (typeof module !== 'undefined') module.exports = { estimatePrice, simulateSale, calc, parseDate, fmtDate, addMonths, daysBetween };
 
 
 const $ = (id) => document.getElementById(id);
@@ -520,15 +539,17 @@ function renderOut(b) {
       '보유 ' + p.holdDays + '/' + p.periodDays + '일 · 세금 ' + won(p.tax))
   ).join('');
 
+  const est = estimatePrice(ev.inp, r, todayStr());
+
   bot.innerHTML =
     '<div class="card"><h2>이자와 세금</h2>' + per +
       '<div class="divider"></div>' +
       stat('단순 연환산 (세전)', pct(r.simpleAnnual), null, '기간수익률 ' + pct(r.periodRet, 3)) +
       stat('매수단가 (10,000원당)', dec2(r.price10k) + '원') +
       stat('경과이자', dec2(r.accrued10k) + '원') +
-      stat('순수 채권가격', dec2(r.clean10k) + '원') +
-      '<p class="note">순수 채권가격이 10,000원보다 낮으면 할인 매수, 높으면 프리미엄 매수입니다.' +
-      (r.stub ? ' 마지막 구간은 만기일이 이자지급일과 달라서 일수 ÷ 365로 이자를 계산했어요.' : '') + '</p>' +
+      (est == null ? '' : stat('오늘 예상가 (1만원당)', nf.format(Math.round(est)) + '원', null, '경과이자 포함 · 매수 때 수익률 기준') +
+        '<p class="note">시장에서 가져온 값이 아니라 추정치예요. 금리와 거래 상황에 따라 증권사 현재가와 다를 수 있어요.</p>') +
+      (r.stub ? '<p class="note">마지막 구간은 만기일이 이자지급일과 달라서 일수 ÷ 365로 이자를 계산했어요.</p>' : '') +
       '<div class="divider"></div>' +
       '<p class="note" style="margin-top:4px">예금 방식 과세와의 차이: 수익 전체에 과세하면 ' + won(r.depositTax) + ', 이 채권은 ' + won(r.tax) + '입니다. ' + savingText + '</p>' +
     '</div>';
