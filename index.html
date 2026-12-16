@@ -547,7 +547,7 @@ function renderOut(b) {
       stat('단순 연환산 (세전)', pct(r.simpleAnnual), null, '기간수익률 ' + pct(r.periodRet, 3)) +
       stat('매수단가 (10,000원당)', dec2(r.price10k) + '원') +
       stat('경과이자', dec2(r.accrued10k) + '원') +
-      (est == null ? '' : stat('오늘 예상가 (1만원당)', nf.format(Math.round(est)) + '원', null, '경과이자 포함 · 매수 때 수익률 기준') +
+      (est == null ? '' : stat('오늘 예상가 (1만원당)', nf.format(Math.round(est)) + '원', null, '경과이자 포함 매수수익률 기준') +
         '<p class="note">시장에서 가져온 값이 아니라 추정치예요. 금리와 거래 상황에 따라 증권사 현재가와 다를 수 있어요.</p>') +
       (r.stub ? '<p class="note">마지막 구간은 만기일이 이자지급일과 달라서 일수 ÷ 365로 이자를 계산했어요.</p>' : '') +
       '<div class="divider"></div>' +
